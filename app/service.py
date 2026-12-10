@@ -45,10 +45,13 @@ async def check_all() -> list[dict]:
             except ParseError:
                 continue  # один сломанный товар не должен останавливать остальных
             session.add(PricePoint(product_id=product.id, price=new))
+            # Коммитим сразу: блокировка записи в SQLite держится миллисекунды,
+            # а не всё время обхода с сетевыми запросами.
+            # Объекты product после commit живы, потому что в db.py стоит expire_on_commit=False.
+            await session.commit()
             if old is not None and new != old:
                 changes.append(
                     {"id": product.id, "title": product.title, "old": old, "new": new}
                 )
             await asyncio.sleep(0.5)  # не долбим сайт запросами
-        await session.commit()
     return changes

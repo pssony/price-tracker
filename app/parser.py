@@ -27,8 +27,8 @@ async def fetch_product(client: httpx.AsyncClient, url: str) -> tuple[str, float
     resp.encoding = "utf-8"  # иначе знак £ превращается в мусор
     soup = BeautifulSoup(resp.text, "html.parser")
 
-    title_tag = soup.select_one("h1")
-    price_tag = soup.select_one("p.price_color")
+    title_tag = soup.select_one("div.product_main h1")
+    price_tag = soup.select_one("div.product_main p.price_color")
     if title_tag is None or price_tag is None:
         raise ParseError("На странице не нашлись название или цена")
 

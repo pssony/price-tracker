@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, HttpUrl
+from pydantic import BaseModel, HttpUrl, field_validator
 from sqlalchemy import select
 
 from app import service
@@ -17,11 +17,19 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Price Tracker", lifespan=lifespan)
+ALLOWED_HOSTS = {"books.toscrape.com"}
 
 
 class ProductIn(BaseModel):
     url: HttpUrl
 
+    @field_validator("url")
+    @classmethod
+    def only_allowed_hosts(cls, v: HttpUrl) -> HttpUrl:
+        # ValueError в валидаторе FastAPI сам превратит в ответ 422
+        if v.host not in ALLOWED_HOSTS:
+            raise ValueError("Пока поддерживается только books.toscrape.com")
+        return v
 
 @app.post("/products", status_code=201)
 async def add_product(data: ProductIn):
