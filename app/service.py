@@ -21,7 +21,7 @@ async def last_price(session, product_id: int) -> float | None:
 
 
 async def add_product(url: str) -> Product | None:
-    """Добавляет товар и первую цену. None, если такой уже есть."""
+    """Добавляет товар и первую цену. None, если такой уже есть"""
     async with make_client() as client:
         title, price = await fetch_product(client, url)
 
@@ -37,7 +37,7 @@ async def add_product(url: str) -> Product | None:
 
 
 async def check_all() -> list[dict]:
-    """Перепроверяет все товары, возвращает те, у которых цена изменилась."""
+    """Перепроверяет все товары, возвращает те, у которых цена изменилась"""
     changes = []
     async with make_client() as client, async_session() as session:
         products = (await session.scalars(select(Product))).all()
@@ -56,3 +56,18 @@ async def check_all() -> list[dict]:
                 )
             await asyncio.sleep(0.5)  # не долбим сайт запросами
     return changes
+
+async def get_history(product_id: int) -> tuple[Product, list[PricePoint]] | None:
+    """Товар и его история цен. None, если товара нет"""
+    async with async_session() as session:
+        product = await session.get(Product, product_id)
+        if product is None:
+            return None
+        points = (
+            await session.scalars(
+                select(PricePoint)
+                .where(PricePoint.product_id == product_id)
+                .order_by(PricePoint.id)
+            )
+        ).all()
+        return product, list(points)
