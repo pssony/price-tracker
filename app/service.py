@@ -1,3 +1,4 @@
+import logging
 import asyncio
 
 from sqlalchemy import select
@@ -6,6 +7,8 @@ from app.db import async_session
 from app.models import PricePoint, Product
 from app.parser import ParseError, fetch_product, make_client
 
+
+log = logging.getLogger(__name__)
 
 async def last_price(session, product_id: int) -> float | None:
     """Последняя записанная цена товара."""
@@ -42,12 +45,10 @@ async def check_all() -> list[dict]:
             old = await last_price(session, product.id)
             try:
                 _, new = await fetch_product(client, product.url)
-            except ParseError:
-                continue  # один сломанный товар не должен останавливать остальных
+            except ParseError as e:
+                log.warning("Не удалось приверить товар %s: %s", product.id, e)
+                continue
             session.add(PricePoint(product_id=product.id, price=new))
-            # Коммитим сразу: блокировка записи в SQLite держится миллисекунды,
-            # а не всё время обхода с сетевыми запросами.
-            # Объекты product после commit живы, потому что в db.py стоит expire_on_commit=False.
             await session.commit()
             if old is not None and new != old:
                 changes.append(

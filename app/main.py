@@ -1,19 +1,35 @@
 from contextlib import asynccontextmanager
+import logging
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, HttpUrl, field_validator
 from sqlalchemy import select
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from app import service
+from app import service, config
 from app.db import async_session, init_db
 from app.models import PricePoint, Product
 from app.parser import ParseError
+from app.jobs import scheduled_check
 
+logging.basicConfig(level=logging.INFO)
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    await init_db()  # при старте создаём таблицы
+    await init_db()
+
+    scheduler = AsyncIOScheduler()
+    scheduler.add_job(
+        scheduled_check,
+        "interval",
+        minutes=config.CHECK_INTERVAL_MINUTES,
+        max_instances=1,
+        coalesce=True
+    )
+    scheduler.start()
     yield
+    scheduler.shutdown()
 
 
 app = FastAPI(title="Price Tracker", lifespan=lifespan)
