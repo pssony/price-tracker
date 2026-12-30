@@ -32,3 +32,28 @@ async def test_http_error_becomes_parse_error():
     client = client_returning(404, b"not found")
     with pytest.raises(ParseError):
         await fetch_product(client, "https://books.toscrape.com/missing")
+
+
+async def test_http_url_is_rejected_before_request():
+    client = client_returning(200, FIXTURE.read_bytes())
+    with pytest.raises(ParseError, match="HTTPS"):
+        await fetch_product(client, "http://books.toscrape.com/x")
+    await client.aclose()
+
+
+async def test_redirect_to_external_host_is_rejected():
+    requested_urls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requested_urls.append(str(request.url))
+        return httpx.Response(
+            302,
+            headers={"Location": "https://example.com/steal"},
+            request=request,
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    with pytest.raises(ParseError, match="books.toscrape.com"):
+        await fetch_product(client, "https://books.toscrape.com/redirect")
+    assert requested_urls == ["https://books.toscrape.com/redirect"]
+    await client.aclose()
